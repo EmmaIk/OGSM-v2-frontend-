@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OGSM Grid - OGSM Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #059669;
+            --primary-foreground: #ffffff;
+            --secondary: #10b981;
+            --card: #f1f5f9;
+            --foreground: #475569;
+            --border: #e5e7eb;
+            --input: #f1f5f9;
+            --muted-foreground: #475569;
+        }
+        
+        .font-space-grotesk { font-family: 'Space Grotesk', sans-serif; }
+        .font-dm-sans { font-family: 'DM Sans', sans-serif; }
+        
+        .btn-primary {
+            background-color: var(--primary);
+            color: var(--primary-foreground);
+        }
+        
+        .btn-primary:hover {
+            background-color: #047857;
+        }
+        
+        .sidebar-active {
+            background-color: var(--primary);
+            color: var(--primary-foreground);
+        }
+        
+        .modal {
+            display: none;
+        }
+        
+        .modal.active {
+            display: flex;
+        }
+        
+        /* OGSM Grid Specific Styles */
+        .ogsm-grid {
+            display: grid;
+            grid-template-columns: 200px 1fr 1fr 1fr 200px;
+            gap: 16px;
+            min-height: calc(100vh - 200px);
+        }
+        
+        .ogsm-column {
+            background: white;
+            border-radius: 12px;
+            padding: 16px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+        
+        .ogsm-header {
+            background: #1e293b;
+            color: white;
+            text-align: center;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            font-weight: 700;
+            font-size: 18px;
+            letter-spacing: 1px;
+        }
+        
+        .goals-header { background: #f97316; }
+        .strategies-header { background: #8b5cf6; }
+        .measures-header { background: #10b981; }
+        .comments-header { background: #374151; }
+        
+        .goal-card {
+            background: #1e293b;
+            color: white;
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 16px;
+            border: 2px solid #f97316;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .goal-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        }
+        
+        .goal-card.active {
+            border-color: #f97316;
+            box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.2);
+        }
+        
+        .add-goal-card {
+            background: #1e293b;
+            color: white;
+            border: 2px dashed #f97316;
+            border-radius: 8px;
+            padding: 32px 16px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 48px;
+            color: #f97316;
+        }
+        
+        .add-goal-card:hover {
+            background: #374151;
+            border-color: #fb923c;
+        }
+        
+        .strategy-item, .measure-item {
+            background: #1e293b;
+            color: white;
+            border-radius: 6px;
+            padding: 12px;
+            margin-bottom: 8px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .strategy-item:hover, .measure-item:hover {
+            transform: translateX(4px);
+        }
+        
+        .comment-area {
+            background: #1e293b;
+            color: white;
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 16px;
+            min-height: 120px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .comment-area:hover {
+            background: #374151;
+        }
+        
+        .row-divider {
+            grid-column: 1 / -1;
+            height: 1px;
+            background: #e5e7eb;
+            margin: 8px 0;
+        }
+        
+        /* Loading skeleton */
+        .skeleton {
+            background: linear-gradient(90deg, #e5e7eb 25%, #f3f4f6 37%, #e5e7eb 63%);
+            background-size: 400% 100%;
+            animation: shimmer 1.4s ease infinite;
+            border-radius: 8px;
+            height: 14px;
+            margin-bottom: 10px;
+        }
+
+        @keyframes shimmer {
+            0% { background-position: 100% 0; }
+            100% { background-position: 0 0; }
+        }
+
+        .loading-overlay { display: none; }
+        .loading-overlay.active { display: block; }
+        .toast-container { position: fixed; right: 16px; bottom: 16px; z-index: 60; }
+        .toast { box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); }
+
+        @media (max-width: 1200px) {
+            .ogsm-grid {
+                grid-template-columns: 1fr;
+                gap: 12px;
+            }
+            
+            .ogsm-column {
+                margin-bottom: 20px;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gray-100 font-dm-sans">
+    <!-- Navigation Header -->
+    <nav class="bg-white border-b border-gray-200 px-6 py-4">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-4">
+                <h1 class="font-space-grotesk text-2xl font-bold text-gray-700">OGSM Tracker</h1>
+                <span class="text-gray-400">|</span>
+                <span class="text-gray-600">OGSM Grid</span>
+            </div>
+            
+            <div class="flex items-center space-x-4">
+                <button id="notificationBtn" class="p-2 text-gray-400 hover:text-gray-600 relative">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-5 5v-5zM10.5 3.75a6 6 0 0 1 6 6v2.25l2.25 2.25v2.25h-15V14.25L6 12V9.75a6 6 0 0 1 4.5-6z"></path>
+                    </svg>
+                    <span class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">3</span>
+                </button>
+                
+                <div class="flex items-center space-x-2">
+                    <div class="w-8 h-8 bg-emerald-600 rounded-full flex items-center justify-center">
+                        <span class="text-white text-sm font-medium" id="userInitials">JD</span>
+                    </div>
+                    <div class="hidden md:block">
+                        <p class="text-sm font-medium text-gray-700" id="userName">John Doe</p>
+                        <p class="text-xs text-gray-500" id="userCompany">Acme Corp</p>
+                    </div>
+                    <button id="userMenuBtn" class="p-1 text-gray-400 hover:text-gray-600">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="flex">
+        <!-- Sidebar -->
+        <aside class="w-64 min-h-screen bg-gray-50 border-r border-gray-200">
+            <nav class="p-4 space-y-2">
+                <a href="dashboard.html" class="flex items-center space-x-3 px-4 py-2 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2H5a2 2 0 00-2 2z"></path>
+                    </svg>
+                    <span class="font-medium">Dashboard</span>
+                </a>
+                
+                <a href="objectives.html" class="flex items-center space-x-3 px-4 py-2 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+                    </svg>
+                    <span class="font-medium">Objectives</span>
+                </a>
+                
+                <a href="reports.html" class="flex items-center space-x-3 px-4 py-2 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                    </svg>
+                    <span class="font-medium">Reports</span>
+                </a>
+                
+                <a href="ogsm-grid.html" class="sidebar-active flex items-center space-x-3 px-4 py-2 rounded-lg transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
+                    </svg>
+                    <span class="font-medium">OGSM Grid</span>
+                </a>
+                
+                <a href="objectives.html" class="flex items-center space-x-3 px-4 py-2 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <span class="font-medium">Objectives</span>
+                </a>
+                
+                <a href="goals.html" class="flex items-center space-x-3 px-4 py-2 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                    </svg>
+                    <span class="font-medium">Goals</span>
+                </a>
+                
+                <a href="strategies.html" class="flex items-center space-x-3 px-4 py-2 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                    </svg>
+                    <span class="font-medium">Strategies</span>
+                </a>
+                
+                <a href="measures.html" class="flex items-center space-x-3 px-4 py-2 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                    </svg>
+                    <span class="font-medium">Measures</span>
+                </a>
+                
+                <hr class="my-4 border-gray-200">
+                
+                
+                <a href="calendar.html" class="flex items-center space-x-3 px-4 py-2 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                    </svg>
+                    <span class="font-medium">Calendar</span>
+                </a>
+                <a href="#" class="flex items-center space-x-3 px-4 py-2 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                    </svg>
+                    <span class="font-medium">Settings</span>
+                </a>
+                
+                <button id="logoutBtn" class="w-full flex items-center space-x-3 px-4 py-2 rounded-lg text-gray-600 hover:bg-gray-100 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
+                    </svg>
+                    <span class="font-medium">Logout</span>
+                </button>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 p-6">
+            <!-- Objective Header -->
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-gray-800">
+                        <span id="currentObjective">Objective #1</span>
+                        <select id="objectiveSwitcher" class="ml-2 px-2 py-1 border rounded text-sm">
+                            <option value="">Loading objectives...</option>
+                        </select>
+                    </h2>
+                    <p class="text-sm text-gray-600">Viewing OGSM grid for selected objective</p>
+                </div>
+                <button id="refreshBtn" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors">
+                    <i class="fas fa-sync-alt mr-2"></i>Refresh
+                </button>
+            </div>
+            <div class="ogsm-header mb-6">
+                OBJECTIVE
+                <div id="objectiveTitle" class="mt-2 text-white text-opacity-90 text-base font-medium">—</div>
+            </div>
+
+            <!-- Toolbar -->
+            <div class="bg-white border border-gray-200 rounded-lg p-4 mb-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-sm text-gray-600">Objective ID:</span>
+                    <span id="currentObjective" class="text-sm font-semibold text-gray-800">—</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div>
+                        <label for="objectiveSwitcher" class="sr-only">Switch Objective</label>
+                        <select id="objectiveSwitcher" class="border border-gray-300 rounded-md px-3 py-2 text-sm text-gray-800 bg-white min-w-[220px]">
+                            <option value="" disabled selected>Loading objectives...</option>
+                        </select>
+                    </div>
+                    <div class="relative">
+                        <input id="goalSearch" type="text" placeholder="Search goals..." class="pl-9 pr-3 py-2 border border-gray-300 rounded-md text-sm w-64" />
+                        <svg class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 10a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                        </svg>
+                    </div>
+                    <button id="refreshBtn" class="btn-primary px-4 py-2 rounded-md text-white">Refresh</button>
+                </div>
+            </div>
+            
+            <!-- OGSM Grid -->
+            <div class="ogsm-grid" id="ogsmGrid">
+                <!-- Goals Column -->
+                <div class="ogsm-column">
+                    <div class="goals-header">GOALS</div>
+                    <div id="goalsLoading" class="loading-overlay">
+                        <div class="skeleton" style="height:20px;width:80%"></div>
+                        <div class="skeleton" style="height:16px;width:60%"></div>
+                        <div class="skeleton" style="height:20px;width:75%"></div>
+                    </div>
+                    <div id="goalsContainer">
+                        <!-- Goals will be loaded here -->
+                    </div>
+                    <div class="add-goal-card" onclick="openGoalModal()">
+                        +
+                    </div>
+                </div>
+                
+                <!-- Strategies Column -->
+                <div class="ogsm-column">
+                    <div class="strategies-header">STRATEGIES</div>
+                    <div id="strategiesLoading" class="loading-overlay">
+                        <div class="skeleton" style="height:16px;width:70%"></div>
+                        <div class="skeleton" style="height:16px;width:55%"></div>
+                        <div class="skeleton" style="height:16px;width:65%"></div>
+                    </div>
+                    <div id="strategiesContainer">
+                        <!-- Strategies will be loaded here -->
+                    </div>
+                </div>
+                
+                <!-- Measures Column -->
+                <div class="ogsm-column">
+                    <div class="measures-header">MEASURES</div>
+                    <div id="measuresLoading" class="loading-overlay">
+                        <div class="skeleton" style="height:16px;width:60%"></div>
+                        <div class="skeleton" style="height:16px;width:50%"></div>
+                        <div class="skeleton" style="height:16px;width:70%"></div>
+                    </div>
+                    <div id="measuresContainer">
+                        <!-- Measures will be loaded here -->
+                    </div>
+                </div>
+                
+                <!-- Comments Column -->
+                <div class="ogsm-column">
+                    <div class="comments-header">COMMENTS</div>
+                    <div id="commentsContainer">
+                        <!-- Comments will be loaded here -->
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Toasts -->
+    <div id="toastContainer" class="toast-container space-y-2"></div>
+
+    <!-- Goal Modal -->
+    <div id="goalModal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <div class="flex items-center justify-between">
+                    <h3 id="goalModalTitle" class="font-space-grotesk text-lg font-semibold text-gray-800">Add New Goal</h3>
+                    <button onclick="closeGoalModal()" class="text-gray-400 hover:text-gray-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            
+            <form id="goalForm" class="p-6 space-y-4">
+                <input type="hidden" id="goalId">
+                
+                <div>
+                    <label for="goalTitle" class="block text-sm font-medium text-gray-700 mb-2">Goal Title *</label>
+                    <input 
+                        type="text" 
+                        id="goalTitle" 
+                        required 
+                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        placeholder="Enter goal title"
+                    >
+                </div>
+                
+                <div>
+                    <label for="goalDescription" class="block text-sm font-medium text-gray-700 mb-2">Description</label>
+                    <textarea 
+                        id="goalDescription" 
+                        rows="3" 
+                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        placeholder="Describe the goal"
+                    ></textarea>
+                </div>
+                
+                <div class="flex items-center justify-end space-x-4 pt-4 border-t border-gray-200">
+                    <button type="button" onclick="closeGoalModal()" class="px-4 py-2 text-gray-600 hover:text-gray-800 transition-colors">
+                        Cancel
+                    </button>
+                    <button type="submit" class="btn-primary px-6 py-2 rounded-md font-medium hover:bg-emerald-700 transition-colors">
+                        <span id="goalSubmitText">Add Goal</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Strategy Modal -->
+    <div id="strategyModal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <div class="flex items-center justify-between">
+                    <h3 id="strategyModalTitle" class="font-space-grotesk text-lg font-semibold text-gray-800">Add Strategy</h3>
+                    <button onclick="closeStrategyModal()" class="text-gray-400 hover:text-gray-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            
+            <form id="strategyForm" class="p-6 space-y-4">
+                <input type="hidden" id="strategyId">
+                <input type="hidden" id="strategyGoalId">
+                
+                <div>
+                    <label for="strategyTitle" class="block text-sm font-medium text-gray-700 mb-2">Strategy Title *</label>
+                    <input 
+                        type="text" 
+                        id="strategyTitle" 
+                        required 
+                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        placeholder="Enter strategy title"
+                    >
+                </div>
+                
+                <div>
+                    <label for="strategyDescription" class="block text-sm font-medium text-gray-700 mb-2">Description</label>
+                    <textarea 
+                        id="strategyDescription" 
+                        rows="3" 
+                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        placeholder="Describe the strategy"
+                    ></textarea>
+                </div>
+                
+                <div class="flex items-center justify-end space-x-4 pt-4 border-t border-gray-200">
+                    <button type="button" onclick="closeStrategyModal()" class="px-4 py-2 text-gray-600 hover:text-gray-800 transition-colors">
+                        Cancel
+                    </button>
+                    <button type="submit" class="btn-primary px-6 py-2 rounded-md font-medium hover:bg-emerald-700 transition-colors">
+                        <span id="strategySubmitText">Add Strategy</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Measure Modal -->
+    <div id="measureModal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <div class="flex items-center justify-between">
+                    <h3 id="measureModalTitle" class="font-space-grotesk text-lg font-semibold text-gray-800">Add Measure</h3>
+                    <button onclick="closeMeasureModal()" class="text-gray-400 hover:text-gray-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            
+            <form id="measureForm" class="p-6 space-y-4">
+                <input type="hidden" id="measureId">
+                <input type="hidden" id="measureGoalId">
+                
+                <div>
+                    <label for="measureStrategyId" class="block text-sm font-medium text-gray-700 mb-2">Strategy *</label>
+                    <select id="measureStrategyId" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <!-- Options populated dynamically -->
+                    </select>
+                </div>
+                
+                <div>
+                    <label for="measureTitle" class="block text-sm font-medium text-gray-700 mb-2">Measure Title *</label>
+                    <input 
+                        type="text" 
+                        id="measureTitle" 
+                        required 
+                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        placeholder="Enter measure title"
+                    >
+                </div>
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="measureTarget" class="block text-sm font-medium text-gray-700 mb-2">Target</label>
+                        <input 
+                            type="number" 
+                            id="measureTarget" 
+                            step="0.01"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            placeholder="100"
+                        >
+                    </div>
+                    
+                    <div>
+                        <label for="measureUnit" class="block text-sm font-medium text-gray-700 mb-2">Unit</label>
+                        <input 
+                            type="text" 
+                            id="measureUnit" 
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            placeholder="%, $, units"
+                        >
+                    </div>
+                </div>
+                
+                <div class="flex items-center justify-end space-x-4 pt-4 border-t border-gray-200">
+                    <button type="button" onclick="closeMeasureModal()" class="px-4 py-2 text-gray-600 hover:text-gray-800 transition-colors">
+                        Cancel
+                    </button>
+                    <button type="submit" class="btn-primary px-6 py-2 rounded-md font-medium hover:bg-emerald-700 transition-colors">
+                        <span id="measureSubmitText">Add Measure</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Comment Modal -->
+    <div id="commentModal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+            <div class="px-6 py-4 border-b border-gray-200">
+                <div class="flex items-center justify-between">
+                    <h3 id="commentModalTitle" class="font-space-grotesk text-lg font-semibold text-gray-800">Add Comment</h3>
+                    <button onclick="closeCommentModal()" class="text-gray-400 hover:text-gray-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            
+            <form id="commentForm" class="p-6 space-y-4">
+                <input type="hidden" id="commentId">
+                <input type="hidden" id="commentGoalId">
+                
+                <div>
+                    <label for="commentText" class="block text-sm font-medium text-gray-700 mb-2">Comment *</label>
+                    <textarea 
+                        id="commentText" 
+                        required
+                        rows="4" 
+                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        placeholder="Enter your comment"
+                    ></textarea>
+                </div>
+                
+                <div class="flex items-center justify-end space-x-4 pt-4 border-t border-gray-200">
+                    <button type="button" onclick="closeCommentModal()" class="px-4 py-2 text-gray-600 hover:text-gray-800 transition-colors">
+                        Cancel
+                    </button>
+                    <button type="submit" class="btn-primary px-6 py-2 rounded-md font-medium hover:bg-emerald-700 transition-colors">
+                        <span id="commentSubmitText">Add Comment</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/config.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/objectives.js"></script>
+    <script src="js/ogsm-grid.js"></script>
+    <script>
+        // Initialize OGSM Grid with objectives support
+        document.addEventListener('DOMContentLoaded', () => {
+            // Check authentication
+            const token = localStorage.getItem('token') || localStorage.getItem('authToken');
+            if (!token) {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            // Initialize OGSM Grid
+            if (window.ogsmGrid) {
+                window.ogsmGrid.init();
+            }
+        });
+    </script>
+</body>
+</html>
